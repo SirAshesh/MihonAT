@@ -80,7 +80,7 @@ class TranslationDiskCache(
     }
 
     companion object {
-        private const val RENDER_VERSION = "v2"
+        private const val RENDER_VERSION = "v3"
 
         fun buildKey(
             pageIdentifier: String,

@@ -10,6 +10,7 @@ data class OcrBox(
     val right: Int,
     val bottom: Int,
     val text: String,
+    val subBoxes: List<OcrBox> = emptyList(),
 ) {
     val width: Int get() = (right - left).coerceAtLeast(0)
     val height: Int get() = (bottom - top).coerceAtLeast(0)
@@ -116,7 +117,7 @@ object BubbleClusterer {
 
         val separator = if (useVerticalOrder) "" else " "
         val joined = ordered.joinToString(separator) { normalizeWhitespace(it.text) }
-        return OcrBox(left, top, right, bottom, normalizeWhitespace(joined))
+        return OcrBox(left, top, right, bottom, normalizeWhitespace(joined), subBoxes = ordered)
     }
 
     private fun normalizeWhitespace(text: String): String {
