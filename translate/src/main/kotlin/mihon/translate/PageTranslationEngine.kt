@@ -45,7 +45,7 @@ class PageTranslationEngine(
         val fontScale = preferences.fontScalePercent.get()
         val maxCacheBytes = preferences.maxCacheSizeMb.get().toLong() * 1024L * 1024L
         val engineSig = when (engineMode) {
-            TranslateEngineMode.ML_KIT_OFFLINE -> "mlkit"
+            TranslateEngineMode.ML_KIT_OFFLINE -> "mlkit:${preferences.translationTone.get().name}"
             TranslateEngineMode.LLM_TEXT, TranslateEngineMode.LLM_VISION ->
                 "${engineMode.name}:${preferences.llmModel.get().trim()}:${preferences.translationTone.get().name}"
         }
@@ -142,8 +142,13 @@ class PageTranslationEngine(
         val clusters = ocrEngine.recognize(bitmap, sourceLang)
         if (clusters.isEmpty()) return emptyList()
 
+        val tone = preferences.translationTone.get()
+        val preparedInputs = clusters.map { cluster ->
+            OfflineTextPreprocessor.preprocessSource(cluster.text, sourceLang)
+        }
+
         val translatedTexts = translator.translateAll(
-            texts = clusters.map { it.text },
+            texts = preparedInputs,
             sourceCode = sourceLang.mlKitCode,
             targetCode = targetLang,
             requireWifi = preferences.requireWifiForModelDownload.get(),
@@ -151,11 +156,11 @@ class PageTranslationEngine(
 
         return clusters.zip(translatedTexts)
             .mapNotNull { (box, translated) ->
-                val cleaned = translated.trim()
-                if (cleaned.isEmpty() || cleaned.equals(box.text.trim(), ignoreCase = true)) {
+                val polished = OfflineTextPreprocessor.postprocessTarget(translated, targetLang, tone)
+                if (polished.isEmpty() || polished.equals(box.text.trim(), ignoreCase = true)) {
                     null
                 } else {
-                    TranslatedCluster(box, cleaned)
+                    TranslatedCluster(box, polished)
                 }
             }
     }

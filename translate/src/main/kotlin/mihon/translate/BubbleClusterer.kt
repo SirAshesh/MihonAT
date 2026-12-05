@@ -26,6 +26,7 @@ object BubbleClusterer {
 
     private const val MIN_DIMENSION_PX = 8
     private val PUNCTUATION_ONLY_REGEX = Regex("^[\\p{P}\\p{S}\\s]+$")
+    private val KANA_ONLY_REGEX = Regex("^[\\p{IsHiragana}\\p{IsKatakana}ー\\s]+$")
 
     fun cluster(
         boxes: List<OcrBox>,
@@ -95,8 +96,37 @@ object BubbleClusterer {
         val verticalLineCount = group.count { it.height > it.width * 1.2f }
         val useVerticalOrder = isVerticalMangaHint && verticalLineCount >= group.size / 2
 
-        val ordered = if (useVerticalOrder) {
-            group.sortedWith { a, b ->
+        // Exclude tiny ruby/furigana lines from the sentence text while keeping all subBoxes for inpainting.
+        val textLines = if (isVerticalMangaHint && group.size >= 2) {
+            filterOutFurigana(group)
+        } else {
+            group
+        }
+
+        val orderedTextLines = sortLines(textLines, useVerticalOrder)
+        val orderedSubBoxes = sortLines(group, useVerticalOrder)
+
+        val separator = if (useVerticalOrder) "" else " "
+        val joined = orderedTextLines.joinToString(separator) { normalizeWhitespace(it.text) }
+        return OcrBox(left, top, right, bottom, normalizeWhitespace(joined), subBoxes = orderedSubBoxes)
+    }
+
+    private fun filterOutFurigana(group: List<OcrBox>): List<OcrBox> {
+        val thicknesses = group.map { min(it.width, it.height) }.sorted()
+        val mainThickness = thicknesses[(thicknesses.size * 2) / 3].coerceAtLeast(12)
+        val filtered = group.filter { box ->
+            val thickness = min(box.width, box.height)
+            val isThinRuby = thickness < mainThickness * 0.55f &&
+                KANA_ONLY_REGEX.matches(box.text.trim()) &&
+                box.text.trim().length <= 6
+            !isThinRuby
+        }
+        return filtered.ifEmpty { group }
+    }
+
+    private fun sortLines(lines: List<OcrBox>, useVerticalOrder: Boolean): List<OcrBox> {
+        return if (useVerticalOrder) {
+            lines.sortedWith { a, b ->
                 val dx = b.centerX - a.centerX
                 if (abs(dx) > max(a.width, b.width) * 0.4f) {
                     dx.compareTo(0f)
@@ -105,7 +135,7 @@ object BubbleClusterer {
                 }
             }
         } else {
-            group.sortedWith { a, b ->
+            lines.sortedWith { a, b ->
                 val dy = a.centerY - b.centerY
                 if (abs(dy) > max(a.height, b.height) * 0.4f) {
                     dy.compareTo(0f)
@@ -114,10 +144,6 @@ object BubbleClusterer {
                 }
             }
         }
-
-        val separator = if (useVerticalOrder) "" else " "
-        val joined = ordered.joinToString(separator) { normalizeWhitespace(it.text) }
-        return OcrBox(left, top, right, bottom, normalizeWhitespace(joined), subBoxes = ordered)
     }
 
     private fun normalizeWhitespace(text: String): String {

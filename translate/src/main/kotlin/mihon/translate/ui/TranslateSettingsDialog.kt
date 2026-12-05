@@ -273,31 +273,6 @@ fun TranslateSettingsDialog(
                         )
                     }
 
-                    Text(
-                        text = stringResource(R.string.translate_tone_header),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TranslationTone.entries.forEach { tone ->
-                            FilterChip(
-                                selected = tone == translationTone,
-                                onClick = { preferences.translationTone.set(tone) },
-                                label = { Text(toneLabel(tone)) },
-                            )
-                        }
-                    }
-                    if (translationTone == TranslationTone.CUSTOM) {
-                        OutlinedTextField(
-                            value = customPrompt,
-                            onValueChange = { preferences.customPrompt.set(it) },
-                            label = { Text(stringResource(R.string.translate_custom_prompt)) },
-                            minLines = 2,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
                     OutlinedButton(
                         enabled = !isTestingLlm && llmBaseUrl.isNotBlank() && llmModel.isNotBlank(),
                         onClick = {
@@ -337,6 +312,35 @@ fun TranslateSettingsDialog(
                 }
 
                 HorizontalDivider()
+
+                Text(
+                    text = stringResource(R.string.translate_tone_header),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val availableTones = if (engineMode == TranslateEngineMode.ML_KIT_OFFLINE) {
+                        listOf(TranslationTone.NATURAL, TranslationTone.FORMAL)
+                    } else {
+                        TranslationTone.entries
+                    }
+                    availableTones.forEach { tone ->
+                        FilterChip(
+                            selected = tone == translationTone,
+                            onClick = { preferences.translationTone.set(tone) },
+                            label = { Text(toneLabel(tone)) },
+                        )
+                    }
+                }
+                if (engineMode != TranslateEngineMode.ML_KIT_OFFLINE && translationTone == TranslationTone.CUSTOM) {
+                    OutlinedTextField(
+                        value = customPrompt,
+                        onValueChange = { preferences.customPrompt.set(it) },
+                        label = { Text(stringResource(R.string.translate_custom_prompt)) },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 Column(
                     modifier = Modifier
@@ -478,6 +482,35 @@ fun TranslateSettingsDialog(
                 }
 
                 HorizontalDivider()
+
+                Text(
+                    text = stringResource(R.string.translate_tone_header),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val availableTones = if (engineMode == TranslateEngineMode.ML_KIT_OFFLINE) {
+                        listOf(TranslationTone.NATURAL, TranslationTone.FORMAL)
+                    } else {
+                        TranslationTone.entries
+                    }
+                    availableTones.forEach { tone ->
+                        FilterChip(
+                            selected = tone == translationTone,
+                            onClick = { preferences.translationTone.set(tone) },
+                            label = { Text(toneLabel(tone)) },
+                        )
+                    }
+                }
+                if (engineMode != TranslateEngineMode.ML_KIT_OFFLINE && translationTone == TranslationTone.CUSTOM) {
+                    OutlinedTextField(
+                        value = customPrompt,
+                        onValueChange = { preferences.customPrompt.set(it) },
+                        label = { Text(stringResource(R.string.translate_custom_prompt)) },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
