@@ -135,6 +135,8 @@ android {
 
     packaging {
         jniLibs {
+            // Required so ggml CPU variants can be dlopen()ed from nativeLibraryDir
+            useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",

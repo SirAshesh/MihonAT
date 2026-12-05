@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
@@ -50,10 +50,13 @@ fun MoreScreen(
     onClickAbout: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    var showTranslateSettings by remember { mutableStateOf(false) }
+    var translateDialogTab by remember { mutableIntStateOf(-1) }
 
-    if (showTranslateSettings) {
-        TranslateSettingsDialog(onDismissRequest = { showTranslateSettings = false })
+    if (translateDialogTab >= 0) {
+        TranslateSettingsDialog(
+            initialTab = translateDialogTab,
+            onDismissRequest = { translateDialogTab = -1 },
+        )
     }
 
     Scaffold { contentPadding ->
@@ -118,7 +121,15 @@ fun MoreScreen(
                     title = androidStringResource(TranslateR.string.translate_title),
                     subtitle = androidStringResource(TranslateR.string.translate_subtitle),
                     icon = TranslateIcon,
-                    onPreferenceClick = { showTranslateSettings = true },
+                    onPreferenceClick = { translateDialogTab = 0 },
+                )
+            }
+            item {
+                TextPreferenceWidget(
+                    title = androidStringResource(TranslateR.string.translate_tab_local_model),
+                    subtitle = "VoxNexus-MT-0.6B (GGUF)",
+                    icon = MaterialSymbols.Rounded.Storage,
+                    onPreferenceClick = { translateDialogTab = 1 },
                 )
             }
             item {
