@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="translate_title">Auto Translate</string>
+    <string name="translate_subtitle">Offline OCR &amp; page translation (ML Kit)</string>
+    <string name="translate_enabled">Enable Auto Translate</string>
+    <string name="translate_enabled_summary">Automatically translate manga pages while reading</string>
+    <string name="translate_source_lang">Source language</string>
+    <string name="translate_target_lang">Target language</string>
+    <string name="translate_target_not_set">Not selected (choose target language)</string>
+    <string name="translate_select_target_prompt">Choose a target language before enabling Auto Translate</string>
+    <string name="translate_lang_ja">Japanese</string>
+    <string name="translate_lang_ko">Korean</string>
+    <string name="translate_lang_zh">Chinese</string>
+    <string name="translate_lang_en">English</string>
+    <string name="translate_wifi_only">Download language models over Wi-Fi only</string>
+    <string name="translate_cache_limit">Disk cache limit</string>
+    <string name="translate_cache_limit_value">%d MB</string>
+    <string name="translate_clear_cache">Clear translation cache</string>
+    <string name="translate_clear_cache_summary">Currently using %s</string>
+    <string name="translate_cache_cleared">Translation cache cleared</string>
+    <string name="translate_models_header">Offline Language Models</string>
+    <string name="translate_model_downloaded">Downloaded</string>
+    <string name="translate_model_not_downloaded">Not downloaded</string>
+    <string name="translate_model_downloading">Downloading…</string>
+    <string name="translate_model_download">Download</string>
+    <string name="translate_model_delete">Delete</string>
+    <string name="translate_model_error">Model download failed: %s</string>
+    <string name="translate_font_scale">Text size scale</string>
+    <string name="translate_font_scale_value">%d%%</string>
+    <string name="translate_quick_apply">Apply &amp; Reload Chapter</string>
+    <string name="translate_quick_on">Auto Translate: ON (%s)</string>
+    <string name="translate_quick_off">Auto Translate: OFF</string>
+    <string name="translate_close">Close</string>
+    <string name="translate_action_content_desc">Auto Translate</string>
+</resources>
