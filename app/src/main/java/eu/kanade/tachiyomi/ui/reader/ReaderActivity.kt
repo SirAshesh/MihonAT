@@ -122,6 +122,8 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.translate.TranslatePreferences
+import mihon.translate.ui.TranslateReaderDialog
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -148,6 +150,8 @@ class ReaderActivity : BaseActivity() {
     @Inject private lateinit var readerPreferences: ReaderPreferences
 
     @Inject private lateinit var preferences: BasePreferences
+
+    @Inject private lateinit var translatePreferences: TranslatePreferences
 
     val viewModel by viewModels<ReaderViewModel> { graph.viewModelFactory }
     val settingsViewModel by viewModels<ReaderSettingsViewModel> {
@@ -352,6 +356,12 @@ class ReaderActivity : BaseActivity() {
                         onSave = viewModel::saveImage,
                     )
                 }
+                is ReaderViewModel.Dialog.Translate -> {
+                    TranslateReaderDialog(
+                        onDismissRequest = onDismissRequest,
+                        onApplyAndReload = viewModel::reloadCurrentChapterForTranslation,
+                    )
+                }
                 null -> {}
             }
         }
@@ -400,6 +410,10 @@ class ReaderActivity : BaseActivity() {
             .onEach { event ->
                 when (event) {
                     ReaderViewModel.Event.ReloadViewerChapters -> {
+                        viewModel.state.value.viewerChapters?.let(::setChapters)
+                    }
+                    ReaderViewModel.Event.RecreateViewer -> {
+                        updateViewer()
                         viewModel.state.value.viewerChapters?.let(::setChapters)
                     }
                     ReaderViewModel.Event.PageChanged -> {
@@ -666,6 +680,8 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
         val autoScroll by readerPreferences.autoScroll.collectAsState()
+        val translateEnabled by translatePreferences.enabled.collectAsState()
+        val translateTarget by translatePreferences.targetLanguage.collectAsState()
 
         ReaderAppBars(
             visible = state.menuVisible,
@@ -727,6 +743,8 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast?.cancel()
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
+            translateEnabled = translateEnabled && translateTarget.isNotBlank(),
+            onClickTranslate = viewModel::openTranslateDialog,
             onClickSettings = viewModel::openSettingsDialog,
         )
     }

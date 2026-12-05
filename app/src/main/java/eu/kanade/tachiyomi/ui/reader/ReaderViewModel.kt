@@ -76,6 +76,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import mihon.translate.PageTranslationEngine
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -127,6 +128,7 @@ class ReaderViewModel(
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
     private val downloadCache: DownloadCache,
+    private val pageTranslationEngine: PageTranslationEngine,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -365,6 +367,7 @@ class ReaderViewModel(
                     { it === activeChapter },
                     manga,
                     source,
+                    pageTranslationEngine,
                 )
 
                 chapterList = loadChapterList()
@@ -474,7 +477,7 @@ class ReaderViewModel(
             if (!canLoadAhead()) return@launch
             val current = chapters.currChapter
             // Only online pages load in the background; other loaders load a page once it's shown
-            if (current.pageLoader is HttpPageLoader) {
+            if (current.pageLoader?.actualLoader is HttpPageLoader) {
                 current.pages.orEmpty().forEach { page ->
                     page.statusFlow.first { it == Page.State.Ready || it is Page.State.Error }
                 }
@@ -568,7 +571,7 @@ class ReaderViewModel(
         val manga = manga ?: return
 
         // Only download ahead if current + next chapter is already downloaded too to avoid jank
-        if (getCurrentChapter()?.pageLoader !is DownloadPageLoader) return
+        if (getCurrentChapter()?.pageLoader?.actualLoader !is DownloadPageLoader) return
         val nextChapter = state.value.viewerChapters?.nextChapter?.chapter ?: return
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -936,6 +939,25 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
+    fun openTranslateDialog() {
+        mutableState.update { it.copy(dialog = Dialog.Translate) }
+    }
+
+    fun reloadCurrentChapterForTranslation() {
+        val loader = loader ?: return
+        val currChapter = state.value.viewerChapters?.currChapter ?: return
+        val currentPageIndex = (state.value.currentPage - 1).coerceAtLeast(0)
+        viewModelScope.launch(Dispatchers.IO) {
+            currChapter.pageLoader?.recycle()
+            currChapter.pageLoader = null
+            currChapter.state = ReaderChapter.State.Wait
+            currChapter.requestedPage = currentPageIndex
+            currChapter.update { it.copy(lastPageRead = currentPageIndex) }
+            loadChapter(loader, currChapter)
+            eventChannel.send(Event.RecreateViewer)
+        }
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -1116,11 +1138,13 @@ class ReaderViewModel(
         data object Settings : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
+        data object Translate : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
     }
 
     sealed interface Event {
         data object ReloadViewerChapters : Event
+        data object RecreateViewer : Event
         data object PageChanged : Event
         data class SetOrientation(val orientation: Int) : Event
         data class SetCoverResult(val result: SetAsCoverResult) : Event

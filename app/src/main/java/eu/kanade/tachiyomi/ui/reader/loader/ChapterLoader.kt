@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import mihon.core.archive.archiveReader
 import mihon.core.archive.epubReader
 import mihon.data.cache.ChapterCache
+import mihon.translate.PageTranslationEngine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
@@ -34,6 +35,7 @@ class ChapterLoader(
     private val isBeingRead: (ReaderChapter) -> Boolean,
     private val manga: Manga,
     private val source: Source,
+    private val translationEngine: PageTranslationEngine? = null,
 ) {
 
     /**
@@ -49,7 +51,10 @@ class ChapterLoader(
         withContext(Dispatchers.IO) {
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
-                val loader = getPageLoader(chapter)
+                val baseLoader = getPageLoader(chapter)
+                val loader = translationEngine?.let {
+                    TranslatingPageLoader(baseLoader, chapter, manga.id, it)
+                } ?: baseLoader
                 chapter.pageLoader = loader
 
                 // If the chapter is partially read, set the starting page to the last the user read

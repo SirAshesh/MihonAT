@@ -3,7 +3,9 @@ package eu.kanade.presentation.more.settings.screen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import eu.kanade.presentation.more.settings.Preference
@@ -13,11 +15,14 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
+import mihon.translate.ui.TranslateSettingsDialog
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.translate.R as TranslateR
 
 @Serializable
 data object SettingsReaderScreen : SearchableSettings {
@@ -30,6 +35,11 @@ data object SettingsReaderScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val readerPref = remember { context.appGraph.readerPreferences }
+        var showTranslateSettings by remember { mutableStateOf(false) }
+
+        if (showTranslateSettings) {
+            TranslateSettingsDialog(onDismissRequest = { showTranslateSettings = false })
+        }
 
         return listOf(
             Preference.PreferenceItem.ListPreference(
@@ -74,6 +84,16 @@ data object SettingsReaderScreen : SearchableSettings {
             getWebtoonGroup(readerPreferences = readerPref),
             getNavigationGroup(readerPreferences = readerPref),
             getActionsGroup(readerPreferences = readerPref),
+            Preference.PreferenceGroup(
+                title = androidStringResource(TranslateR.string.translate_title),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = androidStringResource(TranslateR.string.translate_title),
+                        subtitle = androidStringResource(TranslateR.string.translate_subtitle),
+                        onClick = { showTranslateSettings = true },
+                    ),
+                ),
+            ),
         )
     }
 

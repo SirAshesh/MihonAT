@@ -15,6 +15,9 @@ abstract class PageLoader {
     var isRecycled = false
         private set
 
+    open val actualLoader: PageLoader
+        get() = this
+
     abstract var isLocal: Boolean
 
     /**
