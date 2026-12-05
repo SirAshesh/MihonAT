@@ -25,13 +25,20 @@ class PageTranslationEngine(
     private val ocrEngine: MlKitOcrEngine,
     private val translator: MlKitTranslator,
     private val llmClient: LlmTranslationClient,
+    private val voxNexusTranslator: VoxNexusLocalTranslator,
 ) {
     val diskCache = TranslationDiskCache(File(context.cacheDir, "translate_pages"))
 
     // Limit concurrent OCR/bitmap renders to keep RAM usage predictable on mobile devices.
     private val translationSemaphore = Semaphore(2)
 
-    fun isEnabled(): Boolean = preferences.isConfiguredAndEnabled()
+    fun isEnabled(): Boolean {
+        if (!preferences.isConfiguredAndEnabled()) return false
+        if (preferences.engineMode.get() == TranslateEngineMode.LOCAL_VOXNEXUS) {
+            return voxNexusTranslator.isModelReady()
+        }
+        return true
+    }
 
     suspend fun translatePageIfEnabled(
         pageIdentifier: String,
@@ -46,6 +53,7 @@ class PageTranslationEngine(
         val maxCacheBytes = preferences.maxCacheSizeMb.get().toLong() * 1024L * 1024L
         val engineSig = when (engineMode) {
             TranslateEngineMode.ML_KIT_OFFLINE -> "mlkit:${preferences.translationTone.get().name}"
+            TranslateEngineMode.LOCAL_VOXNEXUS -> "voxnexus:${preferences.translationTone.get().name}"
             TranslateEngineMode.LLM_TEXT, TranslateEngineMode.LLM_VISION ->
                 "${engineMode.name}:${preferences.llmModel.get().trim()}:${preferences.translationTone.get().name}"
         }
@@ -113,6 +121,9 @@ class PageTranslationEngine(
                         llmClient.translateTextBatch(clusters, sourceLang, targetName)
                     }
                 }
+                TranslateEngineMode.LOCAL_VOXNEXUS -> {
+                    translateWithVoxNexus(bitmap, sourceLang, targetLang)
+                }
                 TranslateEngineMode.ML_KIT_OFFLINE -> {
                     translateWithMlKit(bitmap, sourceLang, targetLang)
                 }
@@ -132,6 +143,36 @@ class PageTranslationEngine(
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private suspend fun translateWithVoxNexus(
+        bitmap: Bitmap,
+        sourceLang: TranslateSourceLanguage,
+        targetLang: String,
+    ): List<TranslatedCluster> {
+        val clusters = ocrEngine.recognize(bitmap, sourceLang)
+        if (clusters.isEmpty()) return emptyList()
+
+        val tone = preferences.translationTone.get()
+        val preparedInputs = clusters.map { cluster ->
+            OfflineTextPreprocessor.preprocessSource(cluster.text, sourceLang)
+        }
+
+        val translatedTexts = voxNexusTranslator.translateAll(
+            texts = preparedInputs,
+            sourceCode = sourceLang.mlKitCode,
+            targetCode = targetLang,
+        )
+
+        return clusters.zip(translatedTexts)
+            .mapNotNull { (box, translated) ->
+                val polished = OfflineTextPreprocessor.postprocessTarget(translated, targetLang, tone)
+                if (polished.isEmpty() || polished.equals(box.text.trim(), ignoreCase = true)) {
+                    null
+                } else {
+                    TranslatedCluster(box, polished)
+                }
+            }
     }
 
     private suspend fun translateWithMlKit(

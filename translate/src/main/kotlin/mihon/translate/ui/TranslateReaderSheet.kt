@@ -18,7 +18,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import mihon.core.metro.metroGraph
+import mihon.translate.LocalModelStatus
 import mihon.translate.R
 import mihon.translate.TranslateEngineMode
 import mihon.translate.TranslateGraph
@@ -42,13 +45,16 @@ fun TranslateReaderDialog(
     onApplyAndReload: () -> Unit,
 ) {
     val context = LocalContext.current
-    val preferences = remember(context) { context.metroGraph<TranslateGraph>().translatePreferences }
+    val graph = remember(context) { context.metroGraph<TranslateGraph>() }
+    val preferences = graph.translatePreferences
+    val localModelManager = graph.localModelManager
 
     val enabled by preferences.enabled.collectAsState()
     val engineMode by preferences.engineMode.collectAsState()
     val sourceLang by preferences.sourceLanguage.collectAsState()
     val targetLang by preferences.targetLanguage.collectAsState()
     val llmModel by preferences.llmModel.collectAsState()
+    val localModelStatus by localModelManager.status.collectAsState()
 
     val availableTargets = remember { TranslatePreferences.availableTargetLanguages() }
     val targetLabel = remember(targetLang, availableTargets) {
@@ -57,9 +63,12 @@ fun TranslateReaderDialog(
 
     var showTargetPicker by remember { mutableStateOf(false) }
     var enableAfterTargetSelect by remember { mutableStateOf(false) }
-    var showFullSettings by remember { mutableStateOf(false) }
+    var fullSettingsTab by remember { mutableIntStateOf(-1) }
 
-    val needsLlmSetup = engineMode != TranslateEngineMode.ML_KIT_OFFLINE && llmModel.isBlank()
+    val needsLlmSetup = (engineMode == TranslateEngineMode.LLM_VISION || engineMode == TranslateEngineMode.LLM_TEXT) &&
+        llmModel.isBlank()
+    val needsLocalModelSetup = engineMode == TranslateEngineMode.LOCAL_VOXNEXUS &&
+        localModelStatus !is LocalModelStatus.Installed
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -123,6 +132,13 @@ fun TranslateReaderDialog(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    if (needsLocalModelSetup) {
+                        Text(
+                            text = stringResource(R.string.translate_local_model_missing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -165,11 +181,13 @@ fun TranslateReaderDialog(
                     )
                 }
 
-                TextButton(
-                    onClick = { showFullSettings = true },
-                    modifier = Modifier.align(Alignment.Start),
-                ) {
-                    Text(stringResource(R.string.translate_byom_header))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { fullSettingsTab = 0 }) {
+                        Text(stringResource(R.string.translate_byom_header))
+                    }
+                    TextButton(onClick = { fullSettingsTab = 1 }) {
+                        Text(stringResource(R.string.translate_tab_local_model))
+                    }
                 }
             }
         },
@@ -185,7 +203,9 @@ fun TranslateReaderDialog(
                         enableAfterTargetSelect = true
                         showTargetPicker = true
                     } else if (enabled && needsLlmSetup) {
-                        showFullSettings = true
+                        fullSettingsTab = 0
+                    } else if (enabled && needsLocalModelSetup) {
+                        fullSettingsTab = 1
                     } else {
                         onDismissRequest()
                         onApplyAndReload()
@@ -216,7 +236,10 @@ fun TranslateReaderDialog(
         )
     }
 
-    if (showFullSettings) {
-        TranslateSettingsDialog(onDismissRequest = { showFullSettings = false })
+    if (fullSettingsTab >= 0) {
+        TranslateSettingsDialog(
+            initialTab = fullSettingsTab,
+            onDismissRequest = { fullSettingsTab = -1 },
+        )
     }
 }

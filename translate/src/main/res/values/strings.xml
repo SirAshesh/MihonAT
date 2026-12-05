@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="translate_title">Auto Translate</string>
-    <string name="translate_subtitle">BYOM LLM &amp; Offline ML Kit page translation</string>
+    <string name="translate_subtitle">Local VoxNexus-MT, BYOM LLM &amp; Offline ML Kit</string>
+    <string name="translate_tab_general">General &amp; BYOM</string>
+    <string name="translate_tab_local_model">Local Model</string>
     <string name="translate_enabled">Enable Auto Translate</string>
     <string name="translate_enabled_summary">Automatically translate manga pages while reading</string>
     <string name="translate_source_lang">Source language</string>
@@ -11,7 +13,22 @@
     <string name="translate_engine_mode">Translation engine</string>
     <string name="translate_engine_llm_vision">Vision LLM (BYOM - Best)</string>
     <string name="translate_engine_llm_text">OCR + Text LLM (BYOM)</string>
+    <string name="translate_engine_local_voxnexus">Local Model (VoxNexus 0.6B)</string>
     <string name="translate_engine_mlkit">Offline (ML Kit)</string>
+    <string name="translate_local_model_header">Local On-Device GGUF Model</string>
+    <string name="translate_local_model_desc">631M multilingual T5Gemma-2 model (33 languages directly, 346 MB Q4_0).</string>
+    <string name="translate_local_model_missing">VoxNexus-MT model is not installed yet. Open the Local Model tab to download or import the .gguf file.</string>
+    <string name="translate_local_model_open_tab">Open Local Model Menu</string>
+    <string name="translate_local_model_unsupported_abi">Native VoxNexus-MT engine requires an arm64-v8a device.</string>
+    <string name="translate_local_model_gated_note">Repo is gated on Hugging Face: click "Agree and access" on the model page, then enter your HF read token below or import a downloaded .gguf file from phone storage.</string>
+    <string name="translate_hf_token">Hugging Face Token (optional / for gated repo)</string>
+    <string name="translate_open_hf_page">Open HF License Page</string>
+    <string name="translate_import_gguf">Import .gguf File</string>
+    <string name="translate_test_local">Test Local Translate</string>
+    <string name="translate_local_installed">Installed: %1$s (%2$s)</string>
+    <string name="translate_local_downloading">Downloading %1$s / %2$s</string>
+    <string name="translate_local_importing">Importing GGUF file…</string>
+    <string name="translate_local_test_result">Result (%1$d ms): %2$s</string>
     <string name="translate_byom_header">BYOM Model Settings</string>
     <string name="translate_provider_format">API format</string>
     <string name="translate_provider_openai">OpenAI-Compatible</string>

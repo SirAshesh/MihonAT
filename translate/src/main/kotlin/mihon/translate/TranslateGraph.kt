@@ -9,4 +9,6 @@ interface TranslateGraph {
     val pageTranslationEngine: PageTranslationEngine
     val translateModelManager: TranslateModelManager
     val llmTranslationClient: LlmTranslationClient
+    val localModelManager: LocalModelManager
+    val voxNexusLocalTranslator: VoxNexusLocalTranslator
 }

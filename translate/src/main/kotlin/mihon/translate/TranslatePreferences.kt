@@ -22,6 +22,7 @@ enum class TranslateSourceLanguage(
 enum class TranslateEngineMode {
     LLM_VISION,
     LLM_TEXT,
+    LOCAL_VOXNEXUS,
     ML_KIT_OFFLINE,
 }
 
@@ -77,6 +78,8 @@ class TranslatePreferences(
 
     val customPrompt: Preference<String> = preferenceStore.getString("pref_translate_custom_prompt", "")
 
+    val hfToken: Preference<String> = preferenceStore.getString("pref_translate_hf_token", "")
+
     val requireWifiForModelDownload: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_translate_wifi_only",
         true,
@@ -90,6 +93,7 @@ class TranslatePreferences(
         if (!enabled.get() || targetLanguage.get().isBlank()) return false
         return when (engineMode.get()) {
             TranslateEngineMode.ML_KIT_OFFLINE -> true
+            TranslateEngineMode.LOCAL_VOXNEXUS -> FloresLanguageMapper.isSupported(targetLanguage.get())
             TranslateEngineMode.LLM_VISION, TranslateEngineMode.LLM_TEXT ->
                 llmBaseUrl.get().isNotBlank() && llmModel.get().isNotBlank()
         }
