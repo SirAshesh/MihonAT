@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="translate_title">Auto Translate</string>
-    <string name="translate_subtitle">Offline OCR &amp; page translation (ML Kit)</string>
+    <string name="translate_subtitle">BYOM LLM &amp; Offline ML Kit page translation</string>
     <string name="translate_enabled">Enable Auto Translate</string>
     <string name="translate_enabled_summary">Automatically translate manga pages while reading</string>
     <string name="translate_source_lang">Source language</string>
     <string name="translate_target_lang">Target language</string>
     <string name="translate_target_not_set">Not selected (choose target language)</string>
     <string name="translate_select_target_prompt">Choose a target language before enabling Auto Translate</string>
+    <string name="translate_engine_mode">Translation engine</string>
+    <string name="translate_engine_llm_vision">Vision LLM (BYOM - Best)</string>
+    <string name="translate_engine_llm_text">OCR + Text LLM (BYOM)</string>
+    <string name="translate_engine_mlkit">Offline (ML Kit)</string>
+    <string name="translate_byom_header">BYOM Model Settings</string>
+    <string name="translate_provider_format">API format</string>
+    <string name="translate_provider_openai">OpenAI-Compatible</string>
+    <string name="translate_provider_gemini">Google Gemini</string>
+    <string name="translate_base_url">Base URL</string>
+    <string name="translate_model_name">Model ID</string>
+    <string name="translate_model_hint">e.g. gemini-2.5-flash, gpt-4o-mini, qwen2.5-vl</string>
+    <string name="translate_api_key">API Key (optional for local Ollama)</string>
+    <string name="translate_tone_header">Translation style</string>
+    <string name="translate_tone_natural">Natural / Casual</string>
+    <string name="translate_tone_formal">Formal</string>
+    <string name="translate_tone_custom">Custom Prompt</string>
+    <string name="translate_custom_prompt">Custom system prompt</string>
+    <string name="translate_test_connection">Test Model Connection</string>
+    <string name="translate_testing">Testing…</string>
+    <string name="translate_test_ok">Connected! Reply: %s</string>
+    <string name="translate_test_failed">Failed: %s</string>
+    <string name="translate_missing_model">Set Base URL and Model ID to use BYOM LLM</string>
     <string name="translate_lang_ja">Japanese</string>
     <string name="translate_lang_ko">Korean</string>
     <string name="translate_lang_zh">Chinese</string>
@@ -16,8 +38,6 @@
     <string name="translate_cache_limit">Disk cache limit</string>
     <string name="translate_cache_limit_value">%d MB</string>
     <string name="translate_clear_cache">Clear translation cache</string>
-    <string name="translate_clear_cache_summary">Currently using %s</string>
-    <string name="translate_cache_cleared">Translation cache cleared</string>
     <string name="translate_models_header">Offline Language Models</string>
     <string name="translate_model_downloaded">Downloaded</string>
     <string name="translate_model_not_downloaded">Not downloaded</string>
@@ -28,8 +48,6 @@
     <string name="translate_font_scale">Text size scale</string>
     <string name="translate_font_scale_value">%d%%</string>
     <string name="translate_quick_apply">Apply &amp; Reload Chapter</string>
-    <string name="translate_quick_on">Auto Translate: ON (%s)</string>
-    <string name="translate_quick_off">Auto Translate: OFF</string>
     <string name="translate_close">Close</string>
     <string name="translate_action_content_desc">Auto Translate</string>
 </resources>

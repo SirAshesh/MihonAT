@@ -24,6 +24,7 @@ class PageTranslationEngine(
     val preferences: TranslatePreferences,
     private val ocrEngine: MlKitOcrEngine,
     private val translator: MlKitTranslator,
+    private val llmClient: LlmTranslationClient,
 ) {
     val diskCache = TranslationDiskCache(File(context.cacheDir, "translate_pages"))
 
@@ -38,16 +39,23 @@ class PageTranslationEngine(
     ): (() -> InputStream)? {
         if (!isEnabled()) return null
 
+        val engineMode = preferences.engineMode.get()
         val sourceLang = preferences.sourceLanguage.get()
         val targetLang = preferences.targetLanguage.get()
         val fontScale = preferences.fontScalePercent.get()
         val maxCacheBytes = preferences.maxCacheSizeMb.get().toLong() * 1024L * 1024L
+        val engineSig = when (engineMode) {
+            TranslateEngineMode.ML_KIT_OFFLINE -> "mlkit"
+            TranslateEngineMode.LLM_TEXT, TranslateEngineMode.LLM_VISION ->
+                "${engineMode.name}:${preferences.llmModel.get().trim()}:${preferences.translationTone.get().name}"
+        }
 
         val cacheKey = TranslationDiskCache.buildKey(
             pageIdentifier = pageIdentifier,
             sourceLanguage = sourceLang.mlKitCode,
             targetLanguage = targetLang,
             fontScalePercent = fontScale,
+            engineSignature = engineSig,
         )
 
         diskCache.get(cacheKey)?.let { cachedFile ->
@@ -55,7 +63,6 @@ class PageTranslationEngine(
         }
 
         return translationSemaphore.withPermit {
-            // Re-check after waiting on semaphore in case another coroutine already translated it.
             diskCache.get(cacheKey)?.let { cachedFile ->
                 return@withPermit { cachedFile.inputStream() }
             }
@@ -64,6 +71,7 @@ class PageTranslationEngine(
                 translateAndCache(
                     cacheKey = cacheKey,
                     sourceStream = sourceStream,
+                    engineMode = engineMode,
                     sourceLang = sourceLang,
                     targetLang = targetLang,
                     fontScale = fontScale,
@@ -81,6 +89,7 @@ class PageTranslationEngine(
     private suspend fun translateAndCache(
         cacheKey: String,
         sourceStream: () -> InputStream,
+        engineMode: TranslateEngineMode,
         sourceLang: TranslateSourceLanguage,
         targetLang: String,
         fontScale: Int,
@@ -91,25 +100,23 @@ class PageTranslationEngine(
 
         val bitmap = decodeScaledBitmap(rawBytes) ?: return@withContext null
         try {
-            val clusters = ocrEngine.recognize(bitmap, sourceLang)
-            if (clusters.isEmpty()) return@withContext null
-
-            val translatedTexts = translator.translateAll(
-                texts = clusters.map { it.text },
-                sourceCode = sourceLang.mlKitCode,
-                targetCode = targetLang,
-                requireWifi = preferences.requireWifiForModelDownload.get(),
-            )
-
-            val renderedClusters = clusters.zip(translatedTexts)
-                .mapNotNull { (box, translated) ->
-                    val cleaned = translated.trim()
-                    if (cleaned.isEmpty() || cleaned.equals(box.text.trim(), ignoreCase = true)) {
-                        null
+            val targetName = preferences.targetLanguageDisplayName(targetLang)
+            val renderedClusters = when (engineMode) {
+                TranslateEngineMode.LLM_VISION -> {
+                    llmClient.translatePageWithVision(bitmap, sourceLang, targetName)
+                }
+                TranslateEngineMode.LLM_TEXT -> {
+                    val clusters = ocrEngine.recognize(bitmap, sourceLang)
+                    if (clusters.isEmpty()) {
+                        emptyList()
                     } else {
-                        TranslatedCluster(box, cleaned)
+                        llmClient.translateTextBatch(clusters, sourceLang, targetName)
                     }
                 }
+                TranslateEngineMode.ML_KIT_OFFLINE -> {
+                    translateWithMlKit(bitmap, sourceLang, targetLang)
+                }
+            }
 
             if (renderedClusters.isEmpty()) return@withContext null
 
@@ -125,6 +132,32 @@ class PageTranslationEngine(
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private suspend fun translateWithMlKit(
+        bitmap: Bitmap,
+        sourceLang: TranslateSourceLanguage,
+        targetLang: String,
+    ): List<TranslatedCluster> {
+        val clusters = ocrEngine.recognize(bitmap, sourceLang)
+        if (clusters.isEmpty()) return emptyList()
+
+        val translatedTexts = translator.translateAll(
+            texts = clusters.map { it.text },
+            sourceCode = sourceLang.mlKitCode,
+            targetCode = targetLang,
+            requireWifi = preferences.requireWifiForModelDownload.get(),
+        )
+
+        return clusters.zip(translatedTexts)
+            .mapNotNull { (box, translated) ->
+                val cleaned = translated.trim()
+                if (cleaned.isEmpty() || cleaned.equals(box.text.trim(), ignoreCase = true)) {
+                    null
+                } else {
+                    TranslatedCluster(box, cleaned)
+                }
+            }
     }
 
     private fun decodeScaledBitmap(bytes: ByteArray): Bitmap? {

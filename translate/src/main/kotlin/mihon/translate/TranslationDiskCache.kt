@@ -80,15 +80,23 @@ class TranslationDiskCache(
     }
 
     companion object {
-        private const val RENDER_VERSION = "v1"
+        private const val RENDER_VERSION = "v2"
 
         fun buildKey(
             pageIdentifier: String,
             sourceLanguage: String,
             targetLanguage: String,
             fontScalePercent: Int,
+            engineSignature: String = "mlkit",
         ): String {
-            val raw = "$RENDER_VERSION|$pageIdentifier|$sourceLanguage|$targetLanguage|$fontScalePercent"
+            val raw = listOf(
+                RENDER_VERSION,
+                pageIdentifier,
+                engineSignature,
+                sourceLanguage,
+                targetLanguage,
+                fontScalePercent,
+            ).joinToString("|")
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
             return digest.joinToString("") { "%02x".format(it) }
         }

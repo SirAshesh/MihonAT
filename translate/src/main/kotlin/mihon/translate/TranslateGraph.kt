@@ -8,4 +8,5 @@ interface TranslateGraph {
     val translatePreferences: TranslatePreferences
     val pageTranslationEngine: PageTranslationEngine
     val translateModelManager: TranslateModelManager
+    val llmTranslationClient: LlmTranslationClient
 }

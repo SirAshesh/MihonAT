@@ -4,6 +4,8 @@ import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,16 +42,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
+import mihon.translate.LlmProviderType
 import mihon.translate.R
+import mihon.translate.TranslateEngineMode
 import mihon.translate.TranslateGraph
 import mihon.translate.TranslatePreferences
 import mihon.translate.TranslateSourceLanguage
+import mihon.translate.TranslationTone
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TranslateSettingsDialog(
     onDismissRequest: () -> Unit,
@@ -57,12 +66,20 @@ fun TranslateSettingsDialog(
     val graph = remember(context) { context.metroGraph<TranslateGraph>() }
     val preferences = graph.translatePreferences
     val modelManager = graph.translateModelManager
+    val llmClient = graph.llmTranslationClient
     val diskCache = graph.pageTranslationEngine.diskCache
     val scope = rememberCoroutineScope()
 
     val enabled by preferences.enabled.collectAsState()
+    val engineMode by preferences.engineMode.collectAsState()
     val sourceLang by preferences.sourceLanguage.collectAsState()
     val targetLang by preferences.targetLanguage.collectAsState()
+    val llmProvider by preferences.llmProvider.collectAsState()
+    val llmBaseUrl by preferences.llmBaseUrl.collectAsState()
+    val llmApiKey by preferences.llmApiKey.collectAsState()
+    val llmModel by preferences.llmModel.collectAsState()
+    val translationTone by preferences.translationTone.collectAsState()
+    val customPrompt by preferences.customPrompt.collectAsState()
     val wifiOnly by preferences.requireWifiForModelDownload.collectAsState()
     val fontScale by preferences.fontScalePercent.collectAsState()
     val maxCacheMb by preferences.maxCacheSizeMb.collectAsState()
@@ -74,6 +91,9 @@ fun TranslateSettingsDialog(
     var showSourcePicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
     var enableAfterTargetSelect by remember { mutableStateOf(false) }
+    var showApiKey by remember { mutableStateOf(false) }
+    var isTestingLlm by remember { mutableStateOf(false) }
+    var llmTestResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var modelError by remember { mutableStateOf<String?>(null) }
 
     val availableTargets = remember { TranslatePreferences.availableTargetLanguages() }
@@ -82,7 +102,7 @@ fun TranslateSettingsDialog(
     }
 
     LaunchedEffect(Unit) {
-        runCatching { modelManager.refreshDownloadedModels() }
+        val _ = runCatching { modelManager.refreshDownloadedModels() }
     }
 
     AlertDialog(
@@ -92,7 +112,7 @@ fun TranslateSettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 480.dp)
+                    .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -141,6 +161,183 @@ fun TranslateSettingsDialog(
 
                 HorizontalDivider()
 
+                Text(
+                    text = stringResource(R.string.translate_engine_mode),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TranslateEngineMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = mode == engineMode,
+                            onClick = { preferences.engineMode.set(mode) },
+                            label = { Text(engineModeLabel(mode)) },
+                        )
+                    }
+                }
+
+                if (engineMode != TranslateEngineMode.ML_KIT_OFFLINE) {
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(R.string.translate_byom_header),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.translate_provider_format),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = llmProvider == LlmProviderType.OPENAI_COMPATIBLE,
+                            onClick = {
+                                preferences.llmProvider.set(LlmProviderType.OPENAI_COMPATIBLE)
+                                if (llmBaseUrl == LlmProviderType.GEMINI_NATIVE.defaultBaseUrl) {
+                                    preferences.llmBaseUrl.set(LlmProviderType.OPENAI_COMPATIBLE.defaultBaseUrl)
+                                }
+                            },
+                            label = { Text(stringResource(R.string.translate_provider_openai)) },
+                        )
+                        FilterChip(
+                            selected = llmProvider == LlmProviderType.GEMINI_NATIVE,
+                            onClick = {
+                                preferences.llmProvider.set(LlmProviderType.GEMINI_NATIVE)
+                                preferences.llmBaseUrl.set(LlmProviderType.GEMINI_NATIVE.defaultBaseUrl)
+                                if (llmModel.isBlank()) {
+                                    preferences.llmModel.set("gemini-2.5-flash")
+                                }
+                            },
+                            label = { Text(stringResource(R.string.translate_provider_gemini)) },
+                        )
+                    }
+
+                    // 1-tap presets for common BYOM endpoints
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PresetChip("OpenAI") {
+                            preferences.llmProvider.set(LlmProviderType.OPENAI_COMPATIBLE)
+                            preferences.llmBaseUrl.set("https://api.openai.com/v1")
+                            if (llmModel.isBlank()) preferences.llmModel.set("gpt-4o-mini")
+                        }
+                        PresetChip("OpenRouter") {
+                            preferences.llmProvider.set(LlmProviderType.OPENAI_COMPATIBLE)
+                            preferences.llmBaseUrl.set("https://openrouter.ai/api/v1")
+                            if (llmModel.isBlank()) preferences.llmModel.set("google/gemini-2.5-flash")
+                        }
+                        PresetChip("Groq") {
+                            preferences.llmProvider.set(LlmProviderType.OPENAI_COMPATIBLE)
+                            preferences.llmBaseUrl.set("https://api.groq.com/openai/v1")
+                        }
+                        PresetChip("Ollama") {
+                            preferences.llmProvider.set(LlmProviderType.OPENAI_COMPATIBLE)
+                            preferences.llmBaseUrl.set("http://127.0.0.1:11434/v1")
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = llmBaseUrl,
+                        onValueChange = { preferences.llmBaseUrl.set(it) },
+                        label = { Text(stringResource(R.string.translate_base_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = llmModel,
+                        onValueChange = { preferences.llmModel.set(it) },
+                        label = { Text(stringResource(R.string.translate_model_name)) },
+                        placeholder = { Text(stringResource(R.string.translate_model_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = llmApiKey,
+                        onValueChange = { preferences.llmApiKey.set(it) },
+                        label = { Text(stringResource(R.string.translate_api_key)) },
+                        singleLine = true,
+                        visualTransformation = if (showApiKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            TextButton(onClick = { showApiKey = !showApiKey }) {
+                                Text(if (showApiKey) "Hide" else "Show")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (llmBaseUrl.isBlank() || llmModel.isBlank()) {
+                        Text(
+                            text = stringResource(R.string.translate_missing_model),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.translate_tone_header),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TranslationTone.entries.forEach { tone ->
+                            FilterChip(
+                                selected = tone == translationTone,
+                                onClick = { preferences.translationTone.set(tone) },
+                                label = { Text(toneLabel(tone)) },
+                            )
+                        }
+                    }
+                    if (translationTone == TranslationTone.CUSTOM) {
+                        OutlinedTextField(
+                            value = customPrompt,
+                            onValueChange = { preferences.customPrompt.set(it) },
+                            label = { Text(stringResource(R.string.translate_custom_prompt)) },
+                            minLines = 2,
+                            maxLines = 4,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    OutlinedButton(
+                        enabled = !isTestingLlm && llmBaseUrl.isNotBlank() && llmModel.isNotBlank(),
+                        onClick = {
+                            isTestingLlm = true
+                            llmTestResult = null
+                            scope.launch {
+                                val result = llmClient.testConnection()
+                                llmTestResult = result.fold(
+                                    onSuccess = { true to it },
+                                    onFailure = { false to (it.localizedMessage ?: it.javaClass.simpleName) },
+                                )
+                                isTestingLlm = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (isTestingLlm) {
+                                stringResource(R.string.translate_testing)
+                            } else {
+                                stringResource(R.string.translate_test_connection)
+                            },
+                        )
+                    }
+
+                    llmTestResult?.let { (ok, message) ->
+                        Text(
+                            text = if (ok) {
+                                stringResource(R.string.translate_test_ok, message)
+                            } else {
+                                stringResource(R.string.translate_test_failed, message)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -172,9 +369,9 @@ fun TranslateSettingsDialog(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = targetLabel ?: stringResource(R.string.translate_target_not_set),
+                        text = targetLabel ?: targetLang.ifBlank { stringResource(R.string.translate_target_not_set) },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (targetLabel == null) {
+                        color = if (targetLang.isBlank()) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.primary
@@ -196,6 +393,7 @@ fun TranslateSettingsDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    @Suppress("DEPRECATION")
                     Slider(
                         value = fontScale.toFloat(),
                         onValueChange = { preferences.fontScalePercent.set(it.roundToInt()) },
@@ -204,73 +402,79 @@ fun TranslateSettingsDialog(
                     )
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { preferences.requireWifiForModelDownload.set(!wifiOnly) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (engineMode == TranslateEngineMode.ML_KIT_OFFLINE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { preferences.requireWifiForModelDownload.set(!wifiOnly) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.translate_wifi_only),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = wifiOnly,
+                            onCheckedChange = { preferences.requireWifiForModelDownload.set(it) },
+                        )
+                    }
+
+                    HorizontalDivider()
+
                     Text(
-                        text = stringResource(R.string.translate_wifi_only),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.translate_models_header),
+                        style = MaterialTheme.typography.titleSmall,
                     )
-                    Switch(
-                        checked = wifiOnly,
-                        onCheckedChange = { preferences.requireWifiForModelDownload.set(it) },
-                    )
-                }
 
-                HorizontalDivider()
-
-                Text(
-                    text = stringResource(R.string.translate_models_header),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-
-                ModelRow(
-                    label = sourceLanguageLabel(sourceLang),
-                    langCode = sourceLang.mlKitCode,
-                    isDownloaded = sourceLang.mlKitCode in downloadedModels,
-                    isDownloading = sourceLang.mlKitCode in downloadingModels,
-                    onDownload = {
-                        modelError = null
-                        scope.launch {
-                            runCatching { modelManager.downloadModel(sourceLang.mlKitCode, wifiOnly) }
-                                .onFailure { modelError = it.localizedMessage ?: it.javaClass.simpleName }
-                        }
-                    },
-                    onDelete = {
-                        scope.launch { runCatching { modelManager.deleteModel(sourceLang.mlKitCode) } }
-                    },
-                )
-
-                if (targetLang.isNotBlank() && targetLang != sourceLang.mlKitCode) {
                     ModelRow(
-                        label = targetLabel ?: targetLang,
-                        langCode = targetLang,
-                        isDownloaded = targetLang in downloadedModels,
-                        isDownloading = targetLang in downloadingModels,
+                        label = sourceLanguageLabel(sourceLang),
+                        langCode = sourceLang.mlKitCode,
+                        isDownloaded = sourceLang.mlKitCode in downloadedModels,
+                        isDownloading = sourceLang.mlKitCode in downloadingModels,
                         onDownload = {
                             modelError = null
                             scope.launch {
-                                runCatching { modelManager.downloadModel(targetLang, wifiOnly) }
+                                val _ = runCatching { modelManager.downloadModel(sourceLang.mlKitCode, wifiOnly) }
                                     .onFailure { modelError = it.localizedMessage ?: it.javaClass.simpleName }
                             }
                         },
                         onDelete = {
-                            scope.launch { runCatching { modelManager.deleteModel(targetLang) } }
+                            scope.launch {
+                                val _ = runCatching { modelManager.deleteModel(sourceLang.mlKitCode) }
+                            }
                         },
                     )
-                }
 
-                modelError?.let { error ->
-                    Text(
-                        text = stringResource(R.string.translate_model_error, error),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    if (targetLang.isNotBlank() && targetLang != sourceLang.mlKitCode) {
+                        ModelRow(
+                            label = targetLabel ?: targetLang,
+                            langCode = targetLang,
+                            isDownloaded = targetLang in downloadedModels,
+                            isDownloading = targetLang in downloadingModels,
+                            onDownload = {
+                                modelError = null
+                                scope.launch {
+                                    val _ = runCatching { modelManager.downloadModel(targetLang, wifiOnly) }
+                                        .onFailure { modelError = it.localizedMessage ?: it.javaClass.simpleName }
+                                }
+                            },
+                            onDelete = {
+                                scope.launch {
+                                    val _ = runCatching { modelManager.deleteModel(targetLang) }
+                                }
+                            },
+                        )
+                    }
+
+                    modelError?.let { error ->
+                        Text(
+                            text = stringResource(R.string.translate_model_error, error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
 
                 HorizontalDivider()
@@ -289,6 +493,7 @@ fun TranslateSettingsDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    @Suppress("DEPRECATION")
                     Slider(
                         value = maxCacheMb.toFloat(),
                         onValueChange = { preferences.maxCacheSizeMb.set(it.roundToInt()) },
@@ -303,9 +508,7 @@ fun TranslateSettingsDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val sizeText = Formatter.formatFileSize(context, cacheSizeBytes)
-                        Text(
-                            text = "${stringResource(R.string.translate_clear_cache)} ($sizeText)",
-                        )
+                        Text(text = "${stringResource(R.string.translate_clear_cache)} ($sizeText)")
                     }
                 }
             }
@@ -346,6 +549,15 @@ fun TranslateSettingsDialog(
             },
         )
     }
+}
+
+@Composable
+private fun PresetChip(label: String, onClick: () -> Unit) {
+    FilterChip(
+        selected = false,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+    )
 }
 
 @Composable
@@ -481,6 +693,24 @@ internal fun TargetLanguagePickerDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun engineModeLabel(mode: TranslateEngineMode): String {
+    return when (mode) {
+        TranslateEngineMode.LLM_VISION -> stringResource(R.string.translate_engine_llm_vision)
+        TranslateEngineMode.LLM_TEXT -> stringResource(R.string.translate_engine_llm_text)
+        TranslateEngineMode.ML_KIT_OFFLINE -> stringResource(R.string.translate_engine_mlkit)
+    }
+}
+
+@Composable
+private fun toneLabel(tone: TranslationTone): String {
+    return when (tone) {
+        TranslationTone.NATURAL -> stringResource(R.string.translate_tone_natural)
+        TranslationTone.FORMAL -> stringResource(R.string.translate_tone_formal)
+        TranslationTone.CUSTOM -> stringResource(R.string.translate_tone_custom)
+    }
 }
 
 @Composable

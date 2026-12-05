@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import mihon.core.metro.metroGraph
 import mihon.translate.R
+import mihon.translate.TranslateEngineMode
 import mihon.translate.TranslateGraph
 import mihon.translate.TranslatePreferences
 import mihon.translate.TranslateSourceLanguage
@@ -44,8 +45,10 @@ fun TranslateReaderDialog(
     val preferences = remember(context) { context.metroGraph<TranslateGraph>().translatePreferences }
 
     val enabled by preferences.enabled.collectAsState()
+    val engineMode by preferences.engineMode.collectAsState()
     val sourceLang by preferences.sourceLanguage.collectAsState()
     val targetLang by preferences.targetLanguage.collectAsState()
+    val llmModel by preferences.llmModel.collectAsState()
 
     val availableTargets = remember { TranslatePreferences.availableTargetLanguages() }
     val targetLabel = remember(targetLang, availableTargets) {
@@ -55,6 +58,8 @@ fun TranslateReaderDialog(
     var showTargetPicker by remember { mutableStateOf(false) }
     var enableAfterTargetSelect by remember { mutableStateOf(false) }
     var showFullSettings by remember { mutableStateOf(false) }
+
+    val needsLlmSetup = engineMode != TranslateEngineMode.ML_KIT_OFFLINE && llmModel.isBlank()
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -99,6 +104,29 @@ fun TranslateReaderDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
+                        text = stringResource(R.string.translate_engine_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TranslateEngineMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = mode == engineMode,
+                                onClick = { preferences.engineMode.set(mode) },
+                                label = { Text(engineModeLabel(mode)) },
+                            )
+                        }
+                    }
+                    if (needsLlmSetup) {
+                        Text(
+                            text = stringResource(R.string.translate_missing_model),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
                         text = stringResource(R.string.translate_source_lang),
                         style = MaterialTheme.typography.titleSmall,
                     )
@@ -127,9 +155,9 @@ fun TranslateReaderDialog(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = targetLabel ?: stringResource(R.string.translate_target_not_set),
+                        text = targetLabel ?: targetLang.ifBlank { stringResource(R.string.translate_target_not_set) },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (targetLabel == null) {
+                        color = if (targetLang.isBlank()) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.primary
@@ -141,7 +169,7 @@ fun TranslateReaderDialog(
                     onClick = { showFullSettings = true },
                     modifier = Modifier.align(Alignment.Start),
                 ) {
-                    Text(stringResource(R.string.translate_models_header))
+                    Text(stringResource(R.string.translate_byom_header))
                 }
             }
         },
@@ -156,6 +184,8 @@ fun TranslateReaderDialog(
                     if (enabled && targetLang.isBlank()) {
                         enableAfterTargetSelect = true
                         showTargetPicker = true
+                    } else if (enabled && needsLlmSetup) {
+                        showFullSettings = true
                     } else {
                         onDismissRequest()
                         onApplyAndReload()
